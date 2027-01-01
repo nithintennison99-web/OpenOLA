@@ -1,0 +1,63 @@
+name: Build EV LABS APK
+
+on:
+  workflow_dispatch:        # lets you run it by hand from the Actions tab
+  push:
+    paths:
+      - '.github/workflows/build-apk.yml'
+      - 'ev_labs_icon.png'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Rebrand to EV LABS
+        working-directory: source/flutter-mobile/mobile
+        run: |
+          # App name shown under the icon  (only the public flavor; leaves "OpenOLA Super" alone)
+          sed -i 's/= "OpenOLA"/= "EV LABS"/' android/app/build.gradle.kts
+          # Bring in the EV LABS icon uploaded at the repo root
+          mkdir -p assets
+          cp "$GITHUB_WORKSPACE/ev_labs_icon.png" assets/ev_labs_icon.png
+          cat > flutter_launcher_icons.yaml <<'EOF'
+          flutter_launcher_icons:
+            android: "ic_launcher"
+            ios: false
+            image_path: "assets/ev_labs_icon.png"
+            min_sdk_android: 26
+            adaptive_icon_background: "#0a0b0d"
+            adaptive_icon_foreground: "assets/ev_labs_icon.png"
+          EOF
+
+      - name: Install dependencies
+        working-directory: source/flutter-mobile/mobile
+        run: flutter pub get
+
+      - name: Generate launcher icon
+        working-directory: source/flutter-mobile/mobile
+        run: dart run flutter_launcher_icons || echo "icon generation skipped - build continues"
+
+      - name: Build the APK
+        working-directory: source/flutter-mobile/mobile
+        run: flutter build apk --release --flavor public
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EV-LABS-apk
+          path: source/flutter-mobile/mobile/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
